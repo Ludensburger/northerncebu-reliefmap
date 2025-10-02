@@ -18,8 +18,13 @@
 
 // Custom alert function to show "System says" instead of URL
 function systemAlert(message) {
-    // Create custom modal instead of browser alert
+    const existingAlert = document.querySelector('[data-system-alert="true"]');
+    if (existingAlert) {
+        existingAlert.remove();
+    }
+    
     const alertModal = document.createElement('div');
+    alertModal.setAttribute('data-system-alert', 'true');
     alertModal.style.cssText = `
         position: fixed;
         top: 0;
@@ -77,7 +82,13 @@ window.alert = systemAlert;
 // Custom confirmation dialog
 function showCustomConfirm(message, subtitle = '') {
     return new Promise((resolve) => {
+        const existingConfirm = document.querySelector('[data-system-confirm="true"]');
+        if (existingConfirm) {
+            existingConfirm.remove();
+        }
+        
         const confirmModal = document.createElement('div');
+        confirmModal.setAttribute('data-system-confirm', 'true');
         confirmModal.style.cssText = `
             position: fixed;
             top: 0;
@@ -570,6 +581,8 @@ let searchCache = new Map();
 let searchTimeout = null;
 let currentSuggestionIndex = -1;
 let suggestions = [];
+let isSearching = false;
+let currentSearchId = 0;
 
 // Northern Cebu comprehensive location database with geocoded coordinates
 const commonLocations = [
@@ -731,7 +744,13 @@ function handleSearchKeydown(e) {
         if (currentSuggestionIndex >= 0 && suggestionItems[currentSuggestionIndex]) {
             selectSuggestion(suggestions[currentSuggestionIndex]);
         } else {
-            searchLocation();
+            if (!isSearching) {
+                setTimeout(() => {
+                    if (!isSearching) {
+                        searchLocation();
+                    }
+                }, 100);
+            }
         }
     } else if (e.key === 'Escape') {
         hideSuggestions();
@@ -878,6 +897,43 @@ function getLocalSuggestions(searchTerm) {
 // Use only free geocoding services - no Google Maps needed
 const USE_GOOGLE_MAPS = false; // Disabled - using free alternatives only
 
+// Helper function to find best matching known location
+function findKnownLocation(searchTerm) {
+    const term = searchTerm.toLowerCase().trim();
+    
+    // Direct exact matches first
+    for (const location of commonLocations) {
+        if (location.name.toLowerCase() === term) {
+            return location;
+        }
+    }
+    
+    // Find best partial matches - prioritize starts with, then contains
+    const startsWithMatches = [];
+    const containsMatches = [];
+    
+    for (const location of commonLocations) {
+        const locationName = location.name.toLowerCase();
+        const locationAddress = location.address.toLowerCase();
+        
+        if (locationName.startsWith(term) || locationAddress.includes(term + ',')) {
+            startsWithMatches.push(location);
+        } else if (locationName.includes(term) && term.length >= 3) {
+            containsMatches.push(location);
+        }
+    }
+    
+    // Return best match - prioritize exact municipality names
+    const allMatches = [...startsWithMatches, ...containsMatches];
+    if (allMatches.length > 0) {
+        // Prioritize city/municipality types over barangays
+        const cityMatch = allMatches.find(loc => loc.type === 'City' || loc.type === 'Municipality');
+        return cityMatch || allMatches[0];
+    }
+    
+    return null;
+}
+
 async function getGeocodingSuggestions(searchTerm) {
     try {
         // Use Google Maps if API key is configured, otherwise fallback to OpenStreetMap
@@ -894,6 +950,20 @@ async function getGeocodingSuggestions(searchTerm) {
 
 async function getGoogleMapsGeocodingSuggestions(searchTerm) {
     try {
+        // Check if this is a known location first to avoid geocoding confusion
+        const knownLocation = findKnownLocation(searchTerm);
+        if (knownLocation) {
+            return [{
+                name: knownLocation.name,
+                fullName: knownLocation.address,
+                shortAddress: knownLocation.address,
+                type: knownLocation.type,
+                coords: knownLocation.coords,
+                source: 'known_location',
+                relevance: 100
+            }];
+        }
+
         // Try multiple search strategies for better precision
         const searches = [
             // Exact search with Northern Cebu context
@@ -994,6 +1064,20 @@ async function getGoogleMapsGeocodingSuggestions(searchTerm) {
 
 async function getOpenStreetMapGeocodingSuggestions(searchTerm) {
     try {
+        // Check if this is a known location first to avoid geocoding confusion
+        const knownLocation = findKnownLocation(searchTerm);
+        if (knownLocation) {
+            return [{
+                name: knownLocation.name,
+                fullName: knownLocation.address,
+                shortAddress: knownLocation.address,
+                type: knownLocation.type,
+                coords: knownLocation.coords,
+                source: 'known_location',
+                relevance: 100
+            }];
+        }
+
         // Try multiple search strategies for better precision
         const searches = [
             // Exact search with Northern Cebu context
@@ -1343,6 +1427,15 @@ async function performGeocodingSearch(searchTerm, originalName) {
     searchBtn.disabled = true;
     
     try {
+        // First check if this is a known location to avoid geocoding confusion
+        const knownLocation = findKnownLocation(originalName || searchTerm);
+        if (knownLocation) {
+            resetSearchButton(searchBtn, originalHTML);
+            isSearching = false;
+            showSearchResult(knownLocation.coords, knownLocation.address, knownLocation.type);
+            return;
+        }
+        
         let bestResult = null;
         
         // Use Google Maps if available, otherwise fallback to OpenStreetMap
@@ -1353,6 +1446,7 @@ async function performGeocodingSearch(searchTerm, originalName) {
         }
         
         resetSearchButton(searchBtn, originalHTML);
+        isSearching = false;
         
         if (bestResult) {
             // Handle both Google Maps and OpenStreetMap coordinate formats
@@ -1361,17 +1455,16 @@ async function performGeocodingSearch(searchTerm, originalName) {
                 [parseFloat(bestResult.lat), parseFloat(bestResult.lon)];
             const displayName = bestResult.formatted_address || bestResult.display_name;
             showSearchResult(coords, displayName, 'Found Location');
-            console.log('✅ Location found:', displayName);
         } else {
             // If no results found, show a more helpful message
-            alert(`Location "${originalName}" not found in mapping data. This might be a very specific area not yet mapped. Try searching for the nearest barangay or municipality instead.`);
-            console.log('❌ No results found for:', searchTerm);
+            systemAlert(`Location "${originalName}" not found in mapping data. This might be a very specific area not yet mapped. Try searching for the nearest barangay or municipality instead.`);
         }
         
     } catch (error) {
         resetSearchButton(searchBtn, originalHTML);
+        isSearching = false;
         console.error('❌ Geocoding error:', error);
-        alert('Search failed. Please check your internet connection and try again.');
+        systemAlert('Search failed. Please check your internet connection and try again.');
     }
 }
 
@@ -1529,10 +1622,17 @@ function searchLocation() {
     const searchTerm = document.getElementById('searchLocation').value.trim();
     
     if (!searchTerm) {
-        alert('Please enter a location to search for.');
+        systemAlert('Please enter a location to search for.');
         return;
     }
     
+    if (isSearching) {
+        return;
+    }
+    
+    isSearching = true;
+    currentSearchId++;
+    const thisSearchId = currentSearchId;
     hideSuggestions();
     
     // Show loading state
@@ -1541,7 +1641,16 @@ function searchLocation() {
     searchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
     searchBtn.disabled = true;
     
-    // First, search in user reported locations
+    // First, check if this is a known location to avoid geocoding confusion
+    const knownLocation = findKnownLocation(searchTerm);
+    if (knownLocation) {
+        showSearchResult(knownLocation.coords, knownLocation.address, knownLocation.type);
+        resetSearchButton(searchBtn, originalHTML);
+        isSearching = false;
+        return;
+    }
+    
+    // Second, search in user reported locations
     const userReported = userReportedLocations.find(location => 
         location.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -1549,13 +1658,19 @@ function searchLocation() {
     if (userReported) {
         showSearchResult(userReported.coords, userReported.name, 'User Reported Location');
         resetSearchButton(searchBtn, originalHTML);
+        isSearching = false;
         return;
     }
     
-    // If not found in user reports, use geocoding API
+    // If not found in known locations or user reports, use geocoding API
     geocodeLocation(searchTerm)
         .then(results => {
+            if (thisSearchId !== currentSearchId) {
+                return;
+            }
+            
             resetSearchButton(searchBtn, originalHTML);
+            isSearching = false;
             
             if (results && results.length > 0) {
                 // Filter results to prioritize Northern Cebu locations and exclude water areas
@@ -1608,7 +1723,12 @@ function searchLocation() {
             }
         })
         .catch(error => {
+            if (thisSearchId !== currentSearchId) {
+                return;
+            }
+            
             resetSearchButton(searchBtn, originalHTML);
+            isSearching = false;
             console.error('Geocoding error:', error);
             systemAlert('Search failed. Please check your internet connection and try again.');
         });
@@ -1801,6 +1921,15 @@ function resetSearchButton(button, originalHTML) {
 
 // User reporting functions
 function startReportingMode() {
+    if (isReportingMode) {
+        return;
+    }
+    
+    const existingInstruction = document.getElementById('clickInstruction');
+    if (existingInstruction) {
+        existingInstruction.remove();
+    }
+    
     isReportingMode = true;
     document.body.style.cursor = 'crosshair';
     
@@ -2090,6 +2219,11 @@ function createUserReportPopup(report) {
 }
 
 function showSuccessMessage(message) {
+    const existingSuccess = document.querySelector('.success-message');
+    if (existingSuccess) {
+        existingSuccess.remove();
+    }
+    
     const successDiv = document.createElement('div');
     successDiv.className = 'success-message';
     successDiv.innerHTML = `
@@ -2100,7 +2234,9 @@ function showSuccessMessage(message) {
     document.body.appendChild(successDiv);
     
     setTimeout(() => {
-        successDiv.remove();
+        if (successDiv.parentElement) {
+            successDiv.remove();
+        }
     }, 5000);
 }
 
