@@ -18,15 +18,8 @@
 
 // Custom alert function to show "System says" instead of URL
 function systemAlert(message) {
-    // Check if there's already an alert modal to prevent stacking
-    const existingAlert = document.querySelector('.system-alert-modal');
-    if (existingAlert) {
-        existingAlert.remove();
-    }
-
     // Create custom modal instead of browser alert
     const alertModal = document.createElement('div');
-    alertModal.className = 'system-alert-modal';
     alertModal.style.cssText = `
         position: fixed;
         top: 0;
@@ -56,7 +49,7 @@ function systemAlert(message) {
                 color: #333;
                 line-height: 1.4;
             ">${message}</div>
-            <button onclick="this.closest('.system-alert-modal').remove()" style="
+            <button onclick="this.closest('div').parentElement.remove()" style="
                 background: #007bff;
                 color: white;
                 border: none;
@@ -201,6 +194,7 @@ function initFirebase() {
     // Wait for Firebase to be loaded
     if (window.firestoreDb) {
         db = window.firestoreDb;
+        console.log('🌐 Firebase public server initialized successfully - Real-time sync enabled');
         updateSyncStatus('online', 'Public Server Online');
 
         // Check if this is admin map
@@ -269,6 +263,7 @@ async function saveLocationToFirestore(location) {
         const savePromise = (async () => {
             const { addDoc, collection } = await import('https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js');
             const docRef = await addDoc(collection(db, 'relief-locations'), location);
+            console.log('Location saved to Firestore with ID:', docRef.id);
             return docRef.id;
         })();
 
@@ -299,6 +294,7 @@ async function loadLocationsFromFirestore() {
             userReportedLocations.push(data);
         });
 
+        console.log(`Loaded ${userReportedLocations.length} locations from Firestore`);
         return userReportedLocations;
     } catch (error) {
         console.error('Error loading from Firestore:', error);
@@ -316,6 +312,7 @@ async function deleteLocationFromFirestore(firestoreId) {
     try {
         const { deleteDoc, doc } = await import('https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js');
         await deleteDoc(doc(db, 'relief-locations', firestoreId));
+        console.log('✅ Location deleted from Firestore:', firestoreId);
         return true;
     } catch (error) {
         console.error('❌ Error deleting from Firestore:', error);
@@ -394,6 +391,7 @@ async function setupRealtimeListener() {
                     if (!exists) {
                         userReportedLocations.push(data);
                         markerUpdateQueue.push({ type: 'add', data: data });
+                        console.log('New location queued:', data.name);
                     }
                 }
 
@@ -408,6 +406,7 @@ async function setupRealtimeListener() {
                         markerUpdateQueue.push({ type: 'remove', coords: userReportedLocations[index].coords });
                         userReportedLocations[index] = data;
                         markerUpdateQueue.push({ type: 'add', data: data });
+                        console.log('Location updated:', data.name);
                     }
                 }
 
@@ -419,6 +418,7 @@ async function setupRealtimeListener() {
                         userReportedLocations.splice(index, 1);
                         markerUpdateQueue.push({ type: 'remove', coords: removedLocation.coords });
 
+                        console.log('Location removed:', removedLocation.name);
                         map.closePopup();
                     }
                 }
@@ -611,30 +611,32 @@ function setupEventListeners() {
         }
     });
 
-    // Clear search functionality (no clear button in new design)
+    // Clear search button functionality
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
 
-    // Welcome guide functionality
-    document.getElementById('startUsingMap').addEventListener('click', hideWelcomeGuide);
+    // Show/hide clear button based on input content
+    function toggleClearButton() {
+        const hasContent = searchInput.value.trim().length > 0;
+        clearSearchBtn.style.display = hasContent ? 'flex' : 'none';
+    }
+
+    // Clear search input when clear button is clicked
+    clearSearchBtn.addEventListener('click', () => {
+        searchInput.value = '';
+        searchInput.focus();
+        hideSuggestions();
+        toggleClearButton();
+    });
+
+    // Update clear button visibility on input
+    searchInput.addEventListener('input', toggleClearButton);
+
+    // Initial state - hide clear button if empty
+    toggleClearButton();
 
     // Info panel close button
     document.getElementById('closeInfo').addEventListener('click', () => {
         document.getElementById('infoPanel').style.display = 'none';
-    });
-
-    // Hide search suggestions when clicking on map
-    document.addEventListener('click', (e) => {
-        const searchSuggestions = document.getElementById('searchSuggestions');
-        const searchContainer = document.querySelector('.search-container');
-        
-        // Check if click is outside search container and suggestions are visible
-        if (searchSuggestions && searchContainer && 
-            !searchContainer.contains(e.target) && 
-            (searchSuggestions.classList.contains('show') || searchSuggestions.style.display === 'block')) {
-            // Hide suggestions using both methods to ensure it works
-            searchSuggestions.classList.remove('show');
-            searchSuggestions.style.display = 'none';
-            currentSuggestionIndex = -1;
-        }
     });
 
     // Directions panel close button
@@ -648,12 +650,6 @@ function setupEventListeners() {
     // Pinned locations dropdown
     document.getElementById('viewPinnedBtn').addEventListener('click', togglePinnedLocationsList);
     document.getElementById('closePinnedList').addEventListener('click', hidePinnedLocationsList);
-    
-    // Pinned locations search and filter
-    document.getElementById('pinnedSearchInput').addEventListener('input', filterPinnedLocations);
-    document.querySelectorAll('.urgency-filter').forEach(filter => {
-        filter.addEventListener('click', handleUrgencyFilter);
-    });
 
     // Close pinned list when clicking outside
     document.addEventListener('click', (e) => {
@@ -752,7 +748,7 @@ const commonLocations = [
 
     // Nailon Barangay - Detailed Sitios and Areas (CORRECTED COORDINATES)
     { name: 'Jovencio', address: 'Jovencio, Nailon, Bogo City, Cebu', type: 'Sitio', coords: [11.0575, 124.0075] },
-    { name: 'Simbuawan', address: 'Simbuawan, Nailon, Bogo City, Cebu', type: 'Sitio', coords: [11.014995666069172, 123.98593160028219] }, // More precise
+    { name: 'Simbawan', address: 'Simbawan, Nailon, Bogo City, Cebu', type: 'Sitio', coords: [11.0598, 124.0088] }, // More precise
     { name: 'Panabilan', address: 'Panabilan, Nailon, Bogo City, Cebu', type: 'Sitio', coords: [11.0567, 124.0058] },
     { name: 'Nailon Center', address: 'Nailon Center, Bogo City, Cebu', type: 'Barangay Center', coords: [11.0583, 124.0083] },
     { name: 'Nailon Elementary School', address: 'Nailon Elementary School, Bogo City, Cebu', type: 'School', coords: [11.0580, 124.0080] },
@@ -816,194 +812,24 @@ const commonLocations = [
     { name: 'Sitio Mango', address: 'Sitio Mango, Bogo City, Cebu', type: 'Sitio', coords: [11.0550, 124.0040] }
 ];
 
-// Search suggestion handling
-let searchDebounceTimer = null;
+// Autocomplete functions
+function handleSearchInput() {
+    const searchTerm = document.getElementById('searchLocation').value.trim();
 
-function clearSearchMarker() {
-    if (currentSearchMarker) {
-        map.removeLayer(currentSearchMarker);
-        currentSearchMarker = null;
+    if (searchTimeout) {
+        clearTimeout(searchTimeout);
     }
-}
 
-function handleSearchInput(e) {
-    // Handle cases where event might not have target
-    let query = '';
-    if (e && e.target && e.target.value) {
-        query = e.target.value.trim();
-    } else {
-        // Fallback to getting value directly from search input
-        const searchInput = document.getElementById('searchLocation');
-        if (searchInput && searchInput.value) {
-            query = searchInput.value.trim();
-        }
-    }
-    
-    const suggestionsContainer = document.getElementById('searchSuggestions');
-    
-    if (!suggestionsContainer) {
-        console.warn('Search suggestions container not found');
+    if (searchTerm.length < 2) {
+        hideSuggestions();
         return;
     }
 
-    clearTimeout(searchDebounceTimer);
-    
-    if (!query) {
-        suggestionsContainer.innerHTML = '';
-        suggestionsContainer.classList.remove('show');
-        // Clear search marker when search is cleared
-        clearSearchMarker();
-        return;
-    }
-    
-    searchDebounceTimer = setTimeout(() => {
-        try {
-            const results = searchCommonLocations(query);
-            renderSearchSuggestions(results);
-        } catch (error) {
-            console.error('Search suggestions error:', error);
-        }
+    // Debounce search requests
+    searchTimeout = setTimeout(() => {
+        fetchSuggestions(searchTerm);
     }, 300);
 }
-
-function searchCommonLocations(query) {
-    const searchLower = query.toLowerCase();
-    
-    // Define priority areas (higher priority locations)
-    const priorityAreas = [
-        'Bogo City', 'Medellin', 'San Remigio', 'Tabuelan', 'Tuburan', 'Asturias', 
-        'Balamban', 'Danao City', 'Carmen', 'Catmon', 'Sogod', 'Borbon',
-        'Dakit', 'Pandan', 'Sudlonon', 'Nailon', 'Banban', 'La Paz', 'Siocon', 
-        'Lambusan', 'Calcalan', 'Gawaygaway', 'Anapog', 'Batad', 'Bangcasan',
-        'Canhabagat', 'Daanglungsod', 'Upper Mahawak', 'Lamintak', 'Mafio', 'Bagtik',
-        'San Rem Luyang', 'Kinawahan', 'Sanrem Guyong', 'Sanmig',
-        'Argawanon Bancal', 'Kanluhangon', 'Tacup', 'Cogon Victoria',
-        'Purok 4 Argawanon Bancal', 'Jovencio', 'Simbawan', 'Panabilan', 
-        'Nailon Center', 'Nailon Elementary School', 'Nailon Chapel'
-    ];
-    
-    // Filter locations that match the search query
-    const filteredLocations = commonLocations.filter(location => 
-        location.name.toLowerCase().includes(searchLower) ||
-        location.address.toLowerCase().includes(searchLower) ||
-        location.type.toLowerCase().includes(searchLower)
-    );
-    
-    // Sort by priority and relevance
-    filteredLocations.sort((a, b) => {
-        const aNameMatch = a.name.toLowerCase().startsWith(searchLower);
-        const bNameMatch = b.name.toLowerCase().startsWith(searchLower);
-        const aIsPriority = priorityAreas.includes(a.name);
-        const bIsPriority = priorityAreas.includes(b.name);
-        
-        // Priority 1: Exact name matches from priority areas
-        if (aNameMatch && aIsPriority && !(bNameMatch && bIsPriority)) return -1;
-        if (bNameMatch && bIsPriority && !(aNameMatch && aIsPriority)) return 1;
-        
-        // Priority 2: Any exact name matches
-        if (aNameMatch && !bNameMatch) return -1;
-        if (!aNameMatch && bNameMatch) return 1;
-        
-        // Priority 3: Priority areas (even partial matches)
-        if (aIsPriority && !bIsPriority) return -1;
-        if (!aIsPriority && bIsPriority) return 1;
-        
-        // Priority 4: Sort by location type importance
-        const typeOrder = ['City', 'Municipality', 'Barangay', 'Barangay Center', 'Town Center', 
-                          'Landmark', 'School', 'Religious', 'Area', 'Sitio', 'Purok', 'Coastal Area'];
-        const aTypeIndex = typeOrder.indexOf(a.type);
-        const bTypeIndex = typeOrder.indexOf(b.type);
-        
-        if (aTypeIndex !== bTypeIndex) {
-            return (aTypeIndex === -1 ? 999 : aTypeIndex) - (bTypeIndex === -1 ? 999 : bTypeIndex);
-        }
-        
-        // Final: Sort alphabetically
-        return a.name.localeCompare(b.name);
-    });
-    
-    // Return in the format expected by renderSearchSuggestions
-    const results = filteredLocations.map(location => ({
-        lat: location.coords[0],
-        lon: location.coords[1],
-        display_name: location.address,
-        name: location.name,
-        type: location.type
-    }));
-    
-    return results;
-}
-
-function renderSearchSuggestions(results) {
-    const suggestionsContainer = document.getElementById('searchSuggestions');
-    
-    if (!suggestionsContainer) {
-        return;
-    }
-    
-    if (!results || results.length === 0) {
-        suggestionsContainer.innerHTML = '<div class="suggestion-item">No results found</div>';
-        suggestionsContainer.classList.add('show');
-        return;
-    }
-    
-    const limitedResults = results.slice(0, 8);
-    suggestionsContainer.innerHTML = limitedResults.map((result) => {
-        const safeDisplay = result.display_name.replace(/"/g, '&quot;');
-        const typeIcon = getLocationTypeIcon(result.type);
-        return `
-            <div class="suggestion-item" data-lat="${result.lat}" data-lon="${result.lon}" data-display="${safeDisplay}">
-                <div class="suggestion-main">
-                    <i class="${typeIcon}"></i>
-                    ${result.name}
-                </div>
-                <div class="suggestion-address">${result.display_name}</div>
-                <div class="suggestion-details">
-                    <span class="suggestion-type">${result.type}</span>
-                </div>
-            </div>
-        `;
-    }).join('');
-    
-    suggestionsContainer.classList.add('show');
-    
-    // Add click event listeners to suggestions
-    Array.from(suggestionsContainer.querySelectorAll('.suggestion-item')).forEach(item => {
-        item.addEventListener('click', () => {
-            const lat = parseFloat(item.getAttribute('data-lat'));
-            const lon = parseFloat(item.getAttribute('data-lon'));
-            const displayName = item.getAttribute('data-display');
-            const locationName = item.querySelector('.suggestion-main').textContent.trim();
-            
-            suggestionsContainer.classList.remove('show');
-            document.getElementById('searchLocation').value = locationName;
-            showSearchResult([lat, lon], displayName, locationName);
-        });
-    });
-}
-
-function getLocationTypeIcon(type) {
-    const icons = {
-        'City': 'fas fa-city',
-        'Municipality': 'fas fa-building',
-        'Barangay': 'fas fa-home',
-        'Sitio': 'fas fa-map-pin',
-        'Purok': 'fas fa-map-marker-alt',
-        'School': 'fas fa-school',
-        'Landmark': 'fas fa-landmark',
-        'Religious': 'fas fa-church',
-        'Area': 'fas fa-map',
-        'Barangay Center': 'fas fa-dot-circle',
-        'Town Center': 'fas fa-city',
-        'Coastal Area': 'fas fa-water'
-    };
-    return icons[type] || 'fas fa-map-marker-alt';
-}
-
-// Global variable to track current search result marker
-let currentSearchMarker = null;
-
-// Autocomplete functions (using enhanced search suggestion handling above)
 
 function handleSearchKeydown(e) {
     const suggestionsDiv = document.getElementById('searchSuggestions');
@@ -1020,24 +846,14 @@ function handleSearchKeydown(e) {
     } else if (e.key === 'Enter') {
         e.preventDefault();
         if (currentSuggestionIndex >= 0 && suggestionItems[currentSuggestionIndex]) {
-            // Trigger click on the highlighted suggestion
-            suggestionItems[currentSuggestionIndex].click();
-        } else if (!isSearching) {
+            selectSuggestion(suggestions[currentSuggestionIndex]);
+        } else {
             searchLocation();
         }
     } else if (e.key === 'Escape') {
         hideSuggestions();
         document.getElementById('searchLocation').blur();
     }
-}
-
-function hideSuggestions() {
-    const suggestionsContainer = document.getElementById('searchSuggestions');
-    if (suggestionsContainer) {
-        suggestionsContainer.classList.remove('show');
-        suggestionsContainer.innerHTML = '';
-    }
-    currentSuggestionIndex = -1;
 }
 
 function highlightSuggestion() {
@@ -1631,6 +1447,7 @@ function selectSuggestion(suggestion) {
     } else {
         // Need to geocode - use the full address for better results
         const searchTerm = suggestion.shortAddress || suggestion.name;
+        console.log('🔍 Geocoding selected suggestion:', searchTerm);
         performGeocodingSearch(searchTerm, suggestion.name);
     }
 }
@@ -1661,9 +1478,11 @@ async function performGeocodingSearch(searchTerm, originalName) {
                 [parseFloat(bestResult.lat), parseFloat(bestResult.lon)];
             const displayName = bestResult.formatted_address || bestResult.display_name;
             showSearchResult(coords, displayName, 'Found Location');
+            console.log('✅ Location found:', displayName);
         } else {
             // If no results found, show a more helpful message
             alert(`Location "${originalName}" not found in mapping data. This might be a very specific area not yet mapped. Try searching for the nearest barangay or municipality instead.`);
+            console.log('❌ No results found for:', searchTerm);
         }
 
     } catch (error) {
@@ -1824,11 +1643,6 @@ function hideSuggestions() {
 }
 
 function searchLocation() {
-    // Prevent multiple simultaneous searches
-    if (isSearching) {
-        return;
-    }
-
     const searchTerm = document.getElementById('searchLocation').value.trim();
 
     if (!searchTerm) {
@@ -1836,29 +1650,15 @@ function searchLocation() {
         return;
     }
 
-    // Set search state
-    isSearching = true;
     hideSuggestions();
 
     // Show loading state
     const searchBtn = document.getElementById('searchBtn');
-    const searchInput = document.getElementById('searchLocation');
     const originalHTML = searchBtn.innerHTML;
-    
     searchBtn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
     searchBtn.disabled = true;
-    searchInput.disabled = true;
 
-    // First, search in local common locations (highest priority)
-    const localResults = searchCommonLocations(searchTerm);
-    if (localResults && localResults.length > 0) {
-        const bestResult = localResults[0]; // Use first (best) result
-        showSearchResult([bestResult.lat, bestResult.lon], bestResult.display_name, bestResult.name);
-        resetSearchButton(searchBtn, originalHTML);
-        return;
-    }
-
-    // Second, search in user reported locations
+    // First, search in user reported locations
     const userReported = userReportedLocations.find(location =>
         location.name.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -1869,7 +1669,7 @@ function searchLocation() {
         return;
     }
 
-    // Last resort: use geocoding API
+    // If not found in user reports, use geocoding API
     geocodeLocation(searchTerm)
         .then(results => {
             resetSearchButton(searchBtn, originalHTML);
@@ -1997,16 +1797,15 @@ async function geocodeLocationWithOpenStreetMap(query) {
 
 function showSearchResult(coords, displayName, resultType) {
     // Remove previous search marker if exists
-    if (currentSearchMarker) {
-        map.removeLayer(currentSearchMarker);
-        currentSearchMarker = null;
+    if (searchMarker) {
+        map.removeLayer(searchMarker);
     }
 
     // Center map on the location
     map.setView(coords, 14);
 
     // Add search result marker
-    currentSearchMarker = L.marker(coords, {
+    searchMarker = L.marker(coords, {
         icon: L.divIcon({
             className: 'search-result-marker',
             html: '<i class="fas fa-search" style="color: #007bff; font-size: 20px; background: white; padding: 5px; border-radius: 50%; border: 2px solid #007bff;"></i>',
@@ -2042,21 +1841,21 @@ function showSearchResult(coords, displayName, resultType) {
         </div>
     `;
 
-    currentSearchMarker.bindPopup(popupContent).openPopup();
+    searchMarker.bindPopup(popupContent).openPopup();
 
     // Auto-remove the marker after 30 seconds
     setTimeout(() => {
-        if (currentSearchMarker) {
-            map.removeLayer(currentSearchMarker);
-            currentSearchMarker = null;
+        if (searchMarker) {
+            map.removeLayer(searchMarker);
+            searchMarker = null;
         }
     }, 30000);
 }
 
 function clearSearchResult() {
-    if (currentSearchMarker) {
-        map.removeLayer(currentSearchMarker);
-        currentSearchMarker = null;
+    if (searchMarker) {
+        map.removeLayer(searchMarker);
+        searchMarker = null;
     }
     window.currentSearchResult = null;
     map.closePopup();
@@ -2115,71 +1914,36 @@ function extractLocationName(displayName) {
 function resetSearchButton(button, originalHTML) {
     button.innerHTML = originalHTML;
     button.disabled = false;
-    
-    // Re-enable search input and reset search state
-    const searchInput = document.getElementById('searchLocation');
-    if (searchInput) {
-        searchInput.disabled = false;
-    }
-    isSearching = false;
 }
 
 // User reporting functions
 function startReportingMode() {
     isReportingMode = true;
-    
-    // Add reporting mode class for enhanced cursor styling
-    document.body.classList.add('reporting-mode');
+    document.body.style.cursor = 'crosshair';
 
-    // Show instruction overlay with improved design
+    // Show instruction overlay
     const instruction = document.createElement('div');
     instruction.id = 'clickInstruction';
     instruction.className = 'click-to-mark-instruction';
     instruction.innerHTML = `
-        <h4><i class="fas fa-map-marker-alt"></i> Pin Relief Location</h4>
-        <p>Click anywhere on the map to mark a location that needs assistance. The pin will help relief teams identify areas requiring help.</p>
-        <div class="instruction-actions">
-            <button onclick="cancelReportingMode()" class="btn btn-secondary btn-sm">
-                <i class="fas fa-times"></i> Cancel
-            </button>
-        </div>
-        <div class="esc-hint">
-            <i class="fas fa-keyboard"></i> Press ESC to cancel
-        </div>
+        <h4><i class="fas fa-map-marker-alt"></i> Click on Map to Mark Location</h4>
+        <p>Click anywhere on the map to mark a location that needs help</p>
+        <button onclick="cancelReportingMode()" class="btn btn-secondary btn-sm">Cancel</button>
     `;
     document.body.appendChild(instruction);
 
     // Set up map click handler
     map.once('click', handleMapClickForReport);
-    
-    // Add ESC key listener for cancellation
-    document.addEventListener('keydown', handleReportingModeKeydown);
 }
 
 function cancelReportingMode() {
     isReportingMode = false;
-    
-    // Remove reporting mode class and reset cursor
-    document.body.classList.remove('reporting-mode');
     document.body.style.cursor = 'default';
-    
-    // Remove instruction overlay
     const instruction = document.getElementById('clickInstruction');
     if (instruction) {
         instruction.remove();
     }
-    
-    // Clean up event listeners
     map.off('click', handleMapClickForReport);
-    document.removeEventListener('keydown', handleReportingModeKeydown);
-}
-
-// Handle keyboard events during reporting mode
-function handleReportingModeKeydown(e) {
-    if (e.key === 'Escape' && isReportingMode) {
-        e.preventDefault();
-        cancelReportingMode();
-    }
 }
 
 function handleMapClickForReport(e) {
@@ -2203,15 +1967,21 @@ function handleMapClickForReport(e) {
 }
 
 function closeReportModal() {
+    console.log('🔄 Closing report modal...');
+
     const modal = document.getElementById('reportModal');
     const form = document.getElementById('reportForm');
 
     if (modal) {
         modal.style.display = 'none';
+        console.log('✅ Modal hidden');
+    } else {
+        console.error('❌ Modal element not found');
     }
 
     if (form) {
         form.reset();
+        console.log('✅ Form reset');
 
         // Re-enable submit button if it was disabled
         const submitButton = form.querySelector('button[type="submit"]');
@@ -2219,22 +1989,29 @@ function closeReportModal() {
             submitButton.disabled = false;
             submitButton.innerHTML = 'Submit Report';
         }
+    } else {
+        console.error('❌ Form element not found');
     }
 
     // Remove temporary marker
     if (window.tempReportMarker) {
         map.removeLayer(window.tempReportMarker);
         window.tempReportMarker = null;
+        console.log('✅ Temporary marker removed');
     }
 
     // Clear search result data
     window.currentSearchResult = null;
 
     pendingReportCoords = null;
+
+    console.log('✅ Report modal closed successfully');
 }
 
 async function submitLocationReport(e) {
     e.preventDefault();
+
+    console.log('📝 Form submission started...');
 
     if (!pendingReportCoords) {
         systemAlert('No location selected. Please try again.');
@@ -2298,6 +2075,8 @@ async function submitLocationReport(e) {
             verified: false
         };
 
+        console.log('💾 Saving location report...', userReport);
+
         let savedId = null;
         let saveMethod = 'unknown';
 
@@ -2324,6 +2103,7 @@ async function submitLocationReport(e) {
             }
         } else {
             // Skip Firebase, save directly to localStorage
+            console.log('📱 Firebase not configured, saving locally only');
             savedId = saveToLocalStorage(userReport);
             saveMethod = 'localStorage';
         }
@@ -2342,6 +2122,8 @@ async function submitLocationReport(e) {
         // Update pinned locations list
         updatePinnedLocationsList();
 
+        console.log(`✅ Location saved via ${saveMethod} and added to map`);
+
         // Remove temporary marker
         if (window.tempReportMarker) {
             map.removeLayer(window.tempReportMarker);
@@ -2350,6 +2132,8 @@ async function submitLocationReport(e) {
 
         // Show success message
         showSuccessMessage('Location reported successfully! 🌐 Now visible to all users on the public server. Thank you for helping the relief efforts!');
+
+        console.log('🎉 Report submission completed successfully');
 
     } catch (error) {
         console.error('❌ Error during form submission:', error);
@@ -2363,7 +2147,8 @@ async function submitLocationReport(e) {
         return; // Don't close modal on error
     }
 
-    // Close modal
+    // Close modal - moved to finally block to ensure it always runs
+    console.log('🔄 Closing modal...');
     closeReportModal();
 
     // Re-enable submit button
@@ -2511,6 +2296,10 @@ async function loadUserReportedLocations() {
             addUserReportedMarker(report);
         });
 
+        // Update pinned locations list
+        updatePinnedLocationsList();
+
+        console.log(`Loaded ${locations.length} locations successfully`);
     } catch (error) {
         console.error('Error loading locations:', error);
 
@@ -2551,6 +2340,7 @@ async function removeUserReportedLocation(identifier) {
 
     // If still not found, try to find by coordinates match (fallback)
     if (reportIndex === -1) {
+        console.warn('Could not find location by ID, attempting coordinate-based search');
         // This is a fallback - not ideal but helps with edge cases
         reportIndex = userReportedLocations.findIndex(report => {
             // Convert identifier back to check if it's a coordinate-based temp ID
@@ -2559,16 +2349,20 @@ async function removeUserReportedLocation(identifier) {
     }
 
     if (reportIndex === -1) {
+        console.error('Location not found with identifier:', identifier);
+        console.log('Available locations:', userReportedLocations.map(r => ({ id: r.id, firestoreId: r.firestoreId, name: r.name })));
         systemAlert('Location not found. It may have already been removed by another user.');
         return;
     }
 
     report = userReportedLocations[reportIndex];
+    console.log('Found location to delete:', { id: report.id, firestoreId: report.firestoreId, name: report.name });
 
     // Try to delete from Firestore first
     let deletedFromFirestore = false;
     
     if (report.firestoreId) {
+        console.log('Attempting to delete from Firestore:', report.firestoreId);
         deletedFromFirestore = await deleteLocationFromFirestore(report.firestoreId);
         
         if (!deletedFromFirestore) {
@@ -2576,6 +2370,11 @@ async function removeUserReportedLocation(identifier) {
             systemAlert('Failed to delete location. You may not have permission to delete this pin, or there was a connection error.');
             return;
         }
+        
+        console.log('✅ Successfully deleted from Firestore');
+    } else {
+        // No Firestore ID - this is a local-only item
+        console.log('Deleting local-only item');
     }
 
     // Only proceed with local deletion if Firestore deletion succeeded
@@ -2599,6 +2398,8 @@ async function removeUserReportedLocation(identifier) {
 
     // Update pinned locations list
     updatePinnedLocationsList();
+    
+    console.log('✅ Location removal complete');
 }
 
 // Pinned locations dropdown functions
@@ -2621,29 +2422,12 @@ function hidePinnedLocationsList() {
     document.getElementById('pinnedLocationsList').style.display = 'none';
 }
 
-// Global variables for filtering
-let currentSearchQuery = '';
-let currentUrgencyFilter = 'all';
-
-// Search state management
-let isSearching = false;
-
 function updatePinnedLocationsList() {
     const pinnedCount = document.getElementById('pinnedCount');
-    
+    const pinnedListContent = document.getElementById('pinnedListContent');
+
     // Update count
     pinnedCount.textContent = userReportedLocations.length;
-    
-    // Apply current filters
-    filterPinnedLocations();
-}
-
-function filterPinnedLocations() {
-    const pinnedListContent = document.getElementById('pinnedListContent');
-    const searchInput = document.getElementById('pinnedSearchInput');
-    
-    // Get current search query
-    currentSearchQuery = searchInput ? searchInput.value.toLowerCase().trim() : '';
 
     // Clear existing content
     pinnedListContent.innerHTML = '';
@@ -2653,31 +2437,8 @@ function filterPinnedLocations() {
         return;
     }
 
-    // Filter locations based on search and urgency
-    let filteredLocations = userReportedLocations.filter(location => {
-        // Search filter
-        const matchesSearch = !currentSearchQuery || 
-            location.name.toLowerCase().includes(currentSearchQuery) ||
-            location.reliefNeeds.some(need => need.toLowerCase().includes(currentSearchQuery)) ||
-            location.additionalInfo?.toLowerCase().includes(currentSearchQuery);
-        
-        // Urgency filter
-        const matchesUrgency = currentUrgencyFilter === 'all' || 
-            location.urgencyLevel === currentUrgencyFilter;
-        
-        return matchesSearch && matchesUrgency;
-    });
-
-    if (filteredLocations.length === 0) {
-        const noResultsMsg = currentSearchQuery || currentUrgencyFilter !== 'all' 
-            ? 'No locations match your search criteria.' 
-            : 'No locations pinned yet.';
-        pinnedListContent.innerHTML = `<p class="no-pins">${noResultsMsg}</p>`;
-        return;
-    }
-
-    // Sort filtered locations by urgency and date
-    const sortedLocations = [...filteredLocations].sort((a, b) => {
+    // Sort locations by urgency and date
+    const sortedLocations = [...userReportedLocations].sort((a, b) => {
         const urgencyOrder = { 'critical': 3, 'urgent': 2, 'moderate': 1 };
         const urgencyA = urgencyOrder[a.urgencyLevel] || 0;
         const urgencyB = urgencyOrder[b.urgencyLevel] || 0;
@@ -2713,15 +2474,8 @@ function filterPinnedLocations() {
             hidePinnedLocationsList();
         };
 
-        // Bold search terms without adding spaces
-        let displayName = location.name;
-        if (currentSearchQuery) {
-            const regex = new RegExp(`(${currentSearchQuery})`, 'gi');
-            displayName = displayName.replace(regex, '<strong>$1</strong>');
-        }
-
         listItem.innerHTML = `
-            <div class="pinned-item-name">${displayName}</div>
+            <div class="pinned-item-name">${location.name}</div>
             <div class="pinned-item-details">
                 <span class="pinned-item-urgency" style="background-color: ${urgencyColor};">${urgencyText}</span>
                 <span class="pinned-item-source">${location.source.toUpperCase()}</span>
@@ -2738,22 +2492,6 @@ function filterPinnedLocations() {
 
         pinnedListContent.appendChild(listItem);
     });
-}
-
-function handleUrgencyFilter(e) {
-    // Remove active class from all filters
-    document.querySelectorAll('.urgency-filter').forEach(filter => {
-        filter.classList.remove('active');
-    });
-    
-    // Add active class to clicked filter
-    e.target.closest('.urgency-filter').classList.add('active');
-    
-    // Update current filter
-    currentUrgencyFilter = e.target.closest('.urgency-filter').dataset.urgency;
-    
-    // Apply filter
-    filterPinnedLocations();
 }
 
 // Helper function to remove marker from all layers
@@ -2796,36 +2534,7 @@ function openWazeNavigation(lat, lng, locationName) {
         document.body.removeChild(tempLink);
     }
 
-}
-
-// Welcome Guide Functions
-function showWelcomeGuide() {
-    const welcomeGuide = document.getElementById('welcomeGuide');
-    if (welcomeGuide) {
-        welcomeGuide.classList.add('show');
-        // Disable interaction with the rest of the page
-        document.body.style.overflow = 'hidden';
-    }
-}
-
-function hideWelcomeGuide() {
-    const welcomeGuide = document.getElementById('welcomeGuide');
-    if (welcomeGuide) {
-        welcomeGuide.classList.remove('show');
-        // Re-enable interaction with the rest of the page
-        document.body.style.overflow = 'auto';
-        // Mark as completed so it doesn't show again
-        localStorage.setItem('welcomeGuideCompleted', 'true');
-        localStorage.setItem('welcomeGuideCompletedDate', new Date().toISOString());
-    }
-}
-
-function shouldShowWelcomeGuide() {
-    // Check if user has completed the welcome guide before
-    const completed = localStorage.getItem('welcomeGuideCompleted');
-    
-    // Only show if user has NOT completed it yet
-    return !completed;
+    console.log(`Opening Waze navigation to ${locationName} at coordinates: ${lat}, ${lng}`);
 }
 
 // Initialize the application
@@ -2833,17 +2542,12 @@ document.addEventListener('DOMContentLoaded', async () => {
     // Set initial status
     updateSyncStatus('connecting', 'Connecting...');
 
-    // Show welcome guide on first visit
-    if (shouldShowWelcomeGuide()) {
-        showWelcomeGuide();
-    }
-
     // Wait a bit for Firebase to load
     setTimeout(async () => {
         await initMap();
         
         // Check for URL hash to zoom to specific location
-        // checkUrlHash();
+        checkUrlHash();
     }, 1000);
     
     // Banner close functionality
@@ -2859,6 +2563,47 @@ document.addEventListener('DOMContentLoaded', async () => {
     }
 });
 
+// Check URL hash for coordinates and zoom
+function checkUrlHash() {
+    const hash = window.location.hash.substring(1); // Remove the #
+    if (hash) {
+        const parts = hash.split(',');
+        if (parts.length === 3) {
+            const lat = parseFloat(parts[0]);
+            const lng = parseFloat(parts[1]);
+            const zoom = parseInt(parts[2]);
+            
+            if (!isNaN(lat) && !isNaN(lng) && !isNaN(zoom)) {
+                console.log(`📍 Zooming to location: ${lat}, ${lng} at zoom ${zoom}`);
+                
+                // Set map view
+                if (map) {
+                    map.setView([lat, lng], zoom);
+                    
+                    // Add a temporary marker with pulse animation
+                    const pulseIcon = L.divIcon({
+                        className: 'pulse-marker',
+                        html: '<div class="pulse-ring"></div><div class="pulse-dot"></div>',
+                        iconSize: [30, 30]
+                    });
+                    
+                    const tempMarker = L.marker([lat, lng], { icon: pulseIcon }).addTo(map);
+                    
+                    // Remove the pulse marker after 5 seconds
+                    setTimeout(() => {
+                        map.removeLayer(tempMarker);
+                    }, 5000);
+                    
+                    // Clear the hash after zooming
+                    setTimeout(() => {
+                        history.replaceState(null, null, ' ');
+                    }, 100);
+                }
+            }
+        }
+    }
+}
+
 // Utility functions for external use
 window.cancelReportingMode = cancelReportingMode;
 window.removeUserReportedLocation = removeUserReportedLocation;
@@ -2867,34 +2612,18 @@ window.pinHelpFromSearch = pinHelpFromSearch;
 
 // Debug functions for testing
 window.testModalClose = function () {
+    console.log('🧪 Testing modal close functionality...');
     closeReportModal();
 };
 
 window.testModalOpen = function () {
+    console.log('🧪 Testing modal open functionality...');
     document.getElementById('reportModal').style.display = 'flex';
-};
-
-window.testSearchSuggestions = function () {
-    const container = document.getElementById('searchSuggestions');
-    if (container) {
-        container.innerHTML = `
-            <div class="suggestion-item">
-                <div class="suggestion-main">
-                    <i class="fas fa-city"></i>
-                    Test Location
-                </div>
-                <div class="suggestion-address">Test Address, Cebu</div>
-                <div class="suggestion-details">
-                    <span class="suggestion-type">Test</span>
-                </div>
-            </div>
-        `;
-        container.classList.add('show');
-    }
 };
 
 // Emergency bypass function - use this if form is stuck
 window.forceLocalMode = function () {
+    console.log('🚨 Forcing local-only mode (bypassing Firebase)');
     window.firestoreDb = null;
     db = null;
     updateSyncStatus('offline', '📱 Local Mode - Firebase bypassed');

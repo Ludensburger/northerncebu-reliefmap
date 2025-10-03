@@ -1,0 +1,24 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /relief-locations/{document} {
+      allow read: if true;
+      allow create: if true;
+      
+      allow delete: if request.auth != null && (
+        request.auth.token.email == 'charleszoiyana@gmail.com'
+        ||
+        resource.data.userId == request.auth.uid
+      );
+      
+      allow update: if request.auth != null && (
+        request.auth.token.email == 'charleszoiyana@gmail.com'
+        ||
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['reached', 'reachedAt', 'reachedBy', 'reachedByTeam'])
+        ||
+        resource.data.userId == request.auth.uid
+      );
+    }
+  }
+}
